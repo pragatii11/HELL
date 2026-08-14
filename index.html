@@ -1,0 +1,410 @@
+```html
+<!DOCTY
+PE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Memory Card Match Game</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    .game-container {
+      width: 100%;
+      max-width: 900px;
+      background: white;
+      border-radius: 20px;
+      padding: 30px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+    }
+
+    h1 {
+      text-align: center;
+      color: #333;
+      margin-bottom: 20px;
+    }
+
+    .stats {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 25px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .stat {
+      background: #f1f3f8;
+      padding: 10px 18px;
+      border-radius: 10px;
+      color: #333;
+      font-weight: bold;
+    }
+
+    button {
+      border: none;
+      cursor: pointer;
+      font-size: 15px;
+      font-weight: bold;
+    }
+
+    #restart {
+      background: #667eea;
+      color: white;
+      padding: 11px 18px;
+      border-radius: 10px;
+      transition: 0.2s;
+    }
+
+    #restart:hover {
+      background: #5568d8;
+      transform: translateY(-2px);
+    }
+
+    .game-board {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 15px;
+      perspective: 1000px;
+    }
+
+    .card {
+      aspect-ratio: 1 / 1;
+      cursor: pointer;
+      perspective: 1000px;
+    }
+
+    .card-inner {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transition: transform 0.5s;
+      transform-style: preserve-3d;
+    }
+
+    .card.flipped .card-inner,
+    .card.matched .card-inner {
+      transform: rotateY(180deg);
+    }
+
+    .card-front,
+    .card-back {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      border-radius: 14px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+
+    .card-front {
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: white;
+      font-size: 35px;
+      box-shadow: 0 5px 12px rgba(0, 0, 0, 0.15);
+    }
+
+    .card-front::after {
+      content: "?";
+      font-size: 38px;
+      font-weight: bold;
+    }
+
+    .card-back {
+      background: #ffffff;
+      border: 3px solid #667eea;
+      transform: rotateY(180deg);
+      font-size: clamp(30px, 6vw, 50px);
+    }
+
+    .card.matched .card-back {
+      background: #dff7e5;
+      border-color: #42b883;
+    }
+
+    .message {
+      text-align: center;
+      margin-top: 25px;
+      font-size: 20px;
+      font-weight: bold;
+      color: #333;
+      min-height: 28px;
+    }
+
+    .win-message {
+      color: #42a66b;
+    }
+
+    @media (max-width: 600px) {
+      .game-container {
+        padding: 20px;
+      }
+
+      .game-board {
+        gap: 10px;
+      }
+
+      .card-front::after {
+        font-size: 28px;
+      }
+
+      .stats {
+        justify-content: center;
+      }
+    }
+
+    @media (max-width: 400px) {
+      .game-container {
+        padding: 15px;
+      }
+
+      .game-board {
+        gap: 8px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="game-container">
+
+    <h1>🧠 Memory Match</h1>
+
+    <div class="stats">
+      <div class="stat">
+        Moves: <span id="moves">0</span>
+      </div>
+
+      <div class="stat">
+        Matches: <span id="matches">0</span>/8
+      </div>
+
+      <div class="stat">
+        Time: <span id="time">0</span>s
+      </div>
+
+      <button id="restart">🔄 Restart</button>
+    </div>
+
+    <div id="gameBoard" class="game-board"></div>
+
+    <div id="message" class="message"></div>
+
+  </div>
+
+  <script>
+    const symbols = [
+      "🍎",
+      "🍌",
+      "🍇",
+      "🍉",
+      "🍓",
+      "🍍",
+      "🥝",
+      "🍒"
+    ];
+
+    const gameBoard = document.getElementById("gameBoard");
+    const movesDisplay = document.getElementById("moves");
+    const matchesDisplay = document.getElementById("matches");
+    const timeDisplay = document.getElementById("time");
+    const restartButton = document.getElementById("restart");
+    const messageDisplay = document.getElementById("message");
+
+    let cards = [];
+    let firstCard = null;
+    let secondCard = null;
+    let lockBoard = false;
+    let moves = 0;
+    let matches = 0;
+    let time = 0;
+    let timer = null;
+    let gameStarted = false;
+
+    // Shuffle array using Fisher-Yates algorithm
+    function shuffle(array) {
+      const shuffled = [...array];
+
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const randomIndex = Math.floor(Math.random() * (i + 1));
+
+        [shuffled[i], shuffled[randomIndex]] =
+          [shuffled[randomIndex], shuffled[i]];
+      }
+
+      return shuffled;
+    }
+
+    // Create the game board
+    function createBoard() {
+      gameBoard.innerHTML = "";
+
+      const cardSymbols = shuffle([...symbols, ...symbols]);
+
+      cards = [];
+
+      cardSymbols.forEach((symbol, index) => {
+        const card = document.createElement("div");
+
+        card.classList.add("card");
+
+        card.dataset.symbol = symbol;
+        card.dataset.index = index;
+
+        card.innerHTML = `
+          <div class="card-inner">
+            <div class="card-front"></div>
+            <div class="card-back">${symbol}</div>
+          </div>
+        `;
+
+        card.addEventListener("click", flipCard);
+
+        gameBoard.appendChild(card);
+        cards.push(card);
+      });
+    }
+
+    // Start timer on first move
+    function startTimer() {
+      if (gameStarted) return;
+
+      gameStarted = true;
+
+      timer = setInterval(() => {
+        time++;
+        timeDisplay.textContent = time;
+      }, 1000);
+    }
+
+    // Flip a card
+    function flipCard() {
+      if (lockBoard) return;
+
+      if (this === firstCard) return;
+
+      if (this.classList.contains("matched")) return;
+
+      startTimer();
+
+      this.classList.add("flipped");
+
+      if (!firstCard) {
+        firstCard = this;
+        return;
+      }
+
+      secondCard = this;
+
+      moves++;
+      movesDisplay.textContent = moves;
+
+      checkForMatch();
+    }
+
+    // Check whether two cards match
+    function checkForMatch() {
+      const isMatch =
+        firstCard.dataset.symbol === secondCard.dataset.symbol;
+
+      if (isMatch) {
+        disableCards();
+      } else {
+        unflipCards();
+      }
+    }
+
+    // Keep matching cards flipped
+    function disableCards() {
+      firstCard.classList.add("matched");
+      secondCard.classList.add("matched");
+
+      matches++;
+      matchesDisplay.textContent = matches;
+
+      resetTurn();
+
+      if (matches === symbols.length) {
+        gameWon();
+      }
+    }
+
+    // Turn cards back over
+    function unflipCards() {
+      lockBoard = true;
+
+      setTimeout(() => {
+        firstCard.classList.remove("flipped");
+        secondCard.classList.remove("flipped");
+
+        resetTurn();
+      }, 900);
+    }
+
+    // Reset selected cards
+    function resetTurn() {
+      [firstCard, secondCard] = [null, null];
+      lockBoard = false;
+    }
+
+    // Game completed
+    function gameWon() {
+      clearInterval(timer);
+
+      messageDisplay.classList.add("win-message");
+
+      messageDisplay.textContent =
+        `🎉 You won! Completed in ${moves} moves and ${time} seconds!`;
+    }
+
+    // Restart game
+    function restartGame() {
+      clearInterval(timer);
+
+      firstCard = null;
+      secondCard = null;
+      lockBoard = false;
+      moves = 0;
+      matches = 0;
+      time = 0;
+      gameStarted = false;
+
+      movesDisplay.textContent = "0";
+      matchesDisplay.textContent = "0";
+      timeDisplay.textContent = "0";
+
+      messageDisplay.textContent = "";
+      messageDisplay.classList.remove("win-message");
+
+      createBoard();
+    }
+
+    restartButton.addEventListener("click", restartGame);
+
+    // Start the game
+    createBoard();
+  </script>
+
+</body>
+</html>
+```
